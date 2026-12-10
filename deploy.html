@@ -268,12 +268,15 @@
         signer=new ethers.JsonRpcSigner(p,account);
         provider=p;
         $("wAddr").textContent=account;
-        var bal=await p.getBalance(account);
-        $("wBal").textContent=Number(ethers.formatEther(bal)).toFixed(4)+" BNB";
+        // 收款地址必须在任何可能失败的 RPC 调用之前回填，否则余额查询失败会导致地址留空
         if(!$("taxWallet").value.trim())$("taxWallet").value=account;
         if(chainId===97&&$("router").value.toLowerCase()==="0x10ed43c718714eb63d5aa57b78b54704e256024e"){
           $("router").value="0x9c95389f1d1c9a5b0b4b2ccb5bde8e8a0fe3f6e0";
         }
+        try{
+          var bal=await p.getBalance(account);
+          $("wBal").textContent=Number(ethers.formatEther(bal)).toFixed(4)+" BNB";
+        }catch(be){$("wBal").textContent="查询失败"}
       }else{
         account=null;signer=null;
         $("wAddr").textContent="—";$("wBal").textContent="—";
@@ -285,7 +288,12 @@
     if(!walletChoices.length){discoverWallets();if(!walletChoices.length){log("未检测到钱包：请用装了 MetaMask/TP 的浏览器，或钱包内置浏览器打开；并确认通过 http(s) 访问（非 file://）。","e");return}}
     try{
       pickProvider();
-      await req({method:"eth_requestAccounts"});
+      var accts=await req({method:"eth_requestAccounts"});
+      // 立即用授权返回的账户回填收款地址，不依赖后续任何 RPC 查询是否成功
+      if(accts&&accts.length&&ethers.isAddress(accts[0])){
+        account=ethers.getAddress(accts[0]);
+        if(!$("taxWallet").value.trim())$("taxWallet").value=account;
+      }
       provider=new ethers.BrowserProvider(injected,"any");
       await refreshWallet();
       if(injected!==boundProvider){
@@ -389,7 +397,13 @@
 
   $("btnCompile").onclick=async function(){
     var cfg=readCfg();
-    if(!isAddr(cfg.taxWallet)){log("收款钱包地址不合法，请填完整的 0x 开头 40 位地址。","e");$("taxWallet").focus();return}
+    if(!isAddr(cfg.taxWallet)){
+      $("cStatus").textContent="未编译：收款地址未填";
+      log("收款钱包地址不合法，请在第 2 步填写 0x 开头的 40 位地址（连接钱包后会自动填入）。","e");
+      $("taxWallet").focus();
+      $("taxWallet").scrollIntoView({behavior:"smooth",block:"center"});
+      return;
+    }
     var btn=$("btnCompile");
     busy(btn,true);
     $("cStatus").textContent="编译中...";
