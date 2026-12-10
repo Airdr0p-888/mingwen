@@ -54,6 +54,7 @@
   <div class="card">
     <h2><span class="n">1</span>钱包与网络</h2>
     <div class="actions">
+      <select id="walletSelect" aria-label="选择网页钱包"><option value="">检测钱包中…</option></select>
       <button class="btn btn-primary" id="btnConnect">连接钱包</button>
       <button class="btn btn-ghost" id="btnSwitch" disabled>切换到 BSC 主网</button>
     </div>
@@ -178,7 +179,7 @@
       <div class="k">收款地址校验</div><div class="v" id="rTax">—</div>
     </div>
     <div class="actions hidden" id="openActions">
-      <button class="btn btn-primary" id="btnOpenSite">打开主站并加载此合约</button>
+      <button class="btn btn-primary" id="btnOpenSite">在 BscScan 查看 Vault</button>
       <button class="btn btn-ghost" id="btnCopy">复制 Vault 地址</button>
     </div>
     <div class="note warn">部署会用真实 BNB 支付 gas，且合约一经部署不可修改。请确认收款地址、网络、模式都正确。</div>
@@ -221,19 +222,51 @@
   function isAddr(s){return /^0x[a-fA-F0-9]{40}$/.test(String(s||"").trim())}
 
   var provider,signer,account,chainId;
+  var walletChoices=[], injected=null, boundProvider=null;
+  function walletName(p){return p&&p.isTokenPocket?"TokenPocket (TP)":p&&p.isMetaMask?"MetaMask":p&&p.isBinance?"Binance Wallet":"网页钱包"}
+  function addWallet(p,name){
+    if(!p||walletChoices.some(function(w){return w.provider===p}))return;
+    walletChoices.push({provider:p,name:name});
+    var sel=$("walletSelect"),o=document.createElement("option");
+    o.value=String(walletChoices.length-1);o.textContent=name;
+    if(walletChoices.length===1)sel.replaceChildren();
+    sel.appendChild(o);
+  }
+  function discoverWallets(){
+    // EIP-6963 发现（覆盖多插件 / TokenPocket 内置浏览器）
+    window.addEventListener("eip6963:announceProvider",function(e){addWallet(e.detail&&e.detail.provider,(e.detail&&e.detail.info&&e.detail.info.name)||"网页钱包")});
+    window.dispatchEvent(new Event("eip6963:requestProvider"));
+    // 兼容注入式 window.ethereum.providers 数组
+    if(window.ethereum)for(var i=0;i<(window.ethereum.providers||[window.ethereum]).length;i++){
+      var p=window.ethereum.providers[i]||window.ethereum.providers;
+      addWallet(p,walletName(p));
+    }
+    setTimeout(function(){if(!walletChoices.length)$("walletSelect").innerHTML='<option value="">未检测到钱包</option>'},800);
+  }
+  function req(args){ // 带超时保护，避免钱包弹窗不响应时永久卡住
+    if(!injected)throw Error("请先连接钱包");
+    var t;
+    return Promise.race([
+      injected.request(args),
+      new Promise(function(_,rej){t=setTimeout(function(){rej(Error("钱包请求超时，请确认钱包弹窗已处理（允许或拒绝）后重试。"))},30000)})
+    ]).finally(function(){clearTimeout(t)});
+  }
+  function pickProvider(){injected=walletChoices[Number($("walletSelect").value)||0].provider;return injected}
+
   async function refreshWallet(){
-    if(!window.ethereum)return;
-    var p=new ethers.BrowserProvider(window.ethereum);
+    if(!injected)return;
+    var p=new ethers.BrowserProvider(injected,"any");
     try{
       var net=await p.getNetwork();chainId=Number(net.chainId);
       var chain=chainId===56?MAINNET:chainId===97?TESTNET:null;
       $("wNet").textContent=chain?chain.name+" (chainid "+chainId+")":"未知网络 (chainid "+chainId+")";
       $("btnSwitch").disabled=(chainId===56);
       $("btnSwitch").textContent=chainId===56?"已在 BSC 主网":"切换到 BSC 主网";
-      var accounts=await p.send("eth_accounts",[]);
-      if(accounts.length){
+      var accounts=await req({method:"eth_accounts"});
+      if(accounts&&accounts.length){
         account=ethers.getAddress(accounts[0]);
-        signer=await p.getSigner();
+        signer=new ethers.JsonRpcSigner(p,account);
+        provider=p;
         $("wAddr").textContent=account;
         var bal=await p.getBalance(account);
         $("wBal").textContent=Number(ethers.formatEther(bal)).toFixed(4)+" BNB";
@@ -245,31 +278,35 @@
         account=null;signer=null;
         $("wAddr").textContent="—";$("wBal").textContent="—";
       }
-    }catch(e){log("钱包状态读取失败: "+e.message,"e")}
+    }catch(e){log("钱包状态读取失败: "+(e.message||e),"e")}
   }
 
   $("btnConnect").onclick=async function(){
-    if(!window.ethereum){log("未检测到浏览器钱包，请先安装 MetaMask。","e");return}
+    if(!walletChoices.length){discoverWallets();if(!walletChoices.length){log("未检测到钱包：请用装了 MetaMask/TP 的浏览器，或钱包内置浏览器打开；并确认通过 http(s) 访问（非 file://）。","e");return}}
     try{
-      var p=new ethers.BrowserProvider(window.ethereum);
-      await p.send("eth_requestAccounts",[]);
-      provider=p;
+      pickProvider();
+      await req({method:"eth_requestAccounts"});
+      provider=new ethers.BrowserProvider(injected,"any");
       await refreshWallet();
+      if(injected!==boundProvider){
+        if(boundProvider&&boundProvider.removeListener){boundProvider.removeListener("accountsChanged",onWalletChanged);boundProvider.removeListener("chainChanged",onWalletChanged)}
+        injected.on&&injected.on("accountsChanged",onWalletChanged);
+        injected.on&&injected.on("chainChanged",onWalletChanged);
+        boundProvider=injected;
+      }
       log("钱包已连接: "+account,"s");
       if(!isAddr($("taxWallet").value.trim()))log("请填写收款钱包地址（建议用你自己的地址）。","w");
     }catch(e){log("连接失败: "+(e.message||e),"e")}
   };
+  function onWalletChanged(){account=null;signer=null;$("wAddr").textContent="—";$("wBal").textContent="—";log("钱包账户或网络已变化，请重新连接。","w");refreshWallet()}
   $("btnSwitch").onclick=async function(){
     try{
-      await window.ethereum.request({method:"wallet_switchEthereumChain",params:[{chainId:"0x38"}]});
+      await req({method:"wallet_switchEthereumChain",params:[{chainId:"0x38"}]});
       log("已切换到 BSC 主网。","s");
       await refreshWallet();
     }catch(e){log("切换网络失败: "+(e.message||e),"e")}
   };
-  if(window.ethereum){
-    window.ethereum.on&&window.ethereum.on("chainChanged",function(){refreshWallet()});
-    window.ethereum.on&&window.ethereum.on("accountsChanged",function(){refreshWallet()});
-  }
+  discoverWallets();
 
   function compileInWorker(inputJson){
     return new Promise(function(resolve,reject){
@@ -465,14 +502,23 @@
   };
   $("btnOpenSite").onclick=function(){
     if(!deployed)return;
-    // 把部署参数编码进 URL，主站据此同步静态文案（税率/分配/供应量/价格等）
-    var c=readCfg();
-    var csv=[c.buyTaxPct,c.sellTaxPct,c.liquidityPct,c.dividendPct,c.buybackPct,
-      c.wrapBurnDiv,c.supplyFormal,c.maxItems,c.mintPrice,c.perBlockGlobal].join(",");
-    window.location.href="../index.html?deployment="+deployed.vault+"&cfg="+encodeURIComponent(csv);
+    var ex=(chainId===97?"https://testnet.bscscan.com/address/":"https://bscscan.com/address/")+deployed.vault;
+    window.open(ex,"_blank","noopener,noreferrer");
   };
 
-  refreshWallet();
+  // 环境诊断：线上排障时一眼看清协议/钱包/ethers 状态
+  var proto=(location.protocol||"").replace(":","");
+  log("环境诊断: "+proto+" · ethers "+(ethers.version||"?")+" · 检测到 "+walletChoices.length+" 个钱包",proto==="https"||proto==="http"?"":"w");
+  if(proto==="file")log("当前是 file:// 本地文件，钱包通常不会注入。请用 http(s) 网址打开本页。","w");
+  if(!walletChoices.length)log("未发现网页钱包。请确认：①用 MetaMask/TokenPocket 的浏览器或钱包内置浏览器打开；②浏览器扩展已启用；③页面不是 file://。","w");
+  // 静默恢复：若之前已授权，延后自动读取账户（不弹窗）
+  setTimeout(function(){
+    if(!walletChoices.length||injected)return;
+    try{
+      pickProvider();
+      req({method:"eth_accounts"}).then(function(a){if(a&&a.length)refreshWallet()}).catch(function(){});
+    }catch(e){}
+  },900);
   log("页面就绪。请依次连接钱包 → 填收款地址 → 编译 → 部署。");
 })();
 </script>
