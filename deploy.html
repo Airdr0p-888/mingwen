@@ -1,0 +1,473 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CRYPTOPUNKS · 自主部署合约</title>
+<meta name="description" content="在本机浏览器编译并部署属于你自己的 CRYPTOPUNKS 合约，收款钱包由你指定。">
+<link rel="stylesheet" href="../qbba.css"><link rel="stylesheet" href="../theme-punks.css?v=punk1">
+<style>
+  :root{--ok:#009c7a;--bad:#d9534f;--warn:#c8860d;--panel:#f7f8f5;--line:#e2e6df}
+  body{margin:0;padding:24px 16px 60px;background:#eef3ef;color:#191d21;font-family:var(--font-sans,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif)}
+  .wrap{max-width:860px;margin:0 auto}
+  h1{font-size:24px;margin:0 0 6px}
+  h2{font-size:15px;margin:0 0 12px;font-weight:500}
+  .sub{color:#5b6560;font-size:13px;margin:0 0 18px;line-height:1.6}
+  .card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin-bottom:14px}
+  .card h2 span.n{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:var(--ok);color:#fff;font-size:12px;margin-right:8px}
+  label{display:block;font-size:12px;color:#5b6560;margin:12px 0 4px}
+  input,select{width:100%;box-sizing:border-box;padding:9px 11px;border:1px solid var(--line);border-radius:8px;font-size:13px;font-family:var(--font-mono,monospace);background:#fff;color:#191d21}
+  input:focus,select:focus{outline:none;border-color:var(--ok)}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:10px 16px;border:none;border-radius:8px;font-size:13px;cursor:pointer;font-weight:500}
+  .btn-primary{background:var(--ok);color:#fff}
+  .btn-primary:hover{background:#007d61}
+  .btn:disabled{opacity:.5;cursor:not-allowed}
+  .btn-ghost{background:#fff;color:#191d21;border:1px solid var(--line)}
+  .actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+  .note{font-size:12px;line-height:1.6;color:#5b6560;background:var(--panel);border-left:3px solid var(--ok);padding:10px 12px;border-radius:0 8px 8px 0;margin-top:12px}
+  .note.warn{border-left-color:var(--warn)}
+  .note.bad{border-left-color:var(--bad)}
+  #log{background:#191d21;color:#c8e6d8;border-radius:8px;padding:12px 14px;font-family:var(--font-mono,monospace);font-size:12px;line-height:1.7;max-height:300px;overflow:auto;white-space:pre-wrap;word-break:break-all}
+  #log .e{color:#ff9b9b}
+  #log .s{color:#8ce6bd}
+  #log .w{color:#ffd884}
+  .kv{display:grid;grid-template-columns:130px 1fr;gap:8px 12px;font-size:12px;margin-top:12px}
+  .kv .k{color:#5b6560}
+  .kv .v{font-family:var(--font-mono,monospace);word-break:break-all}
+  .kv .v a{color:var(--ok);text-decoration:none}
+  .pill{display:inline-block;padding:2px 8px;border-radius:10px;font-size:11px;background:#e7f4ee;color:#0a6b52}
+  .pill.off{background:#f4e7e7;color:#a33}
+  .hidden{display:none}
+  input:disabled{background:#eef0ed;color:#8a938d;cursor:not-allowed}
+  .note.locked{border-left-color:var(--warn);background:#fff9ec;color:#7a5b12}
+  .note.locked b{color:#8a5a00}
+  code{background:var(--panel);padding:1px 5px;border-radius:4px;font-size:12px}
+  @media(max-width:600px){.row{grid-template-columns:1fr}.kv{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>CRYPTOPUNKS · 自主部署合约</h1>
+  <p class="sub">在这一页把收款钱包改成你自己的地址，本机浏览器直接编译并部署。<b>不依赖任何第三方服务器，源码与编译过程全部本地完成。</b>部署后你会拿到专属的 Vault 地址，填进主站即可使用。</p>
+
+  <div class="card">
+    <h2><span class="n">1</span>钱包与网络</h2>
+    <div class="actions">
+      <button class="btn btn-primary" id="btnConnect">连接钱包</button>
+      <button class="btn btn-ghost" id="btnSwitch" disabled>切换到 BSC 主网</button>
+    </div>
+    <div class="kv" id="walletInfo">
+      <div class="k">钱包地址</div><div class="v" id="wAddr">—</div>
+      <div class="k">当前网络</div><div class="v" id="wNet">—</div>
+      <div class="k">钱包余额</div><div class="v" id="wBal">—</div>
+    </div>
+    <div class="note">需要 MetaMask 等浏览器钱包，并准备少量 BNB 支付 gas。首次建议先在测试网练手。</div>
+  </div>
+
+  <div class="card">
+    <h2><span class="n">2</span>收款钱包与网络</h2>
+    <label>收款钱包（交易税分成将永久打进这里）</label>
+    <input id="taxWallet" placeholder="0x... 填你自己的钱包地址" spellcheck="false">
+    <div class="note bad" id="taxWarn">⚠ 这个地址会写死进合约字节码，部署后无法修改。务必填你掌控的钱包，填错资金将永久流失。</div>
+    <div class="row">
+      <div>
+        <label>PancakeSwap V2 Router</label>
+        <input id="router" value="0x10ed43c718714eb63d5aA57B78B54704E256024e" spellcheck="false">
+      </div>
+      <div>
+        <label>铸造模式</label>
+        <select id="quickMode">
+          <option value="false">正式版 · 用下方参数</option>
+          <option value="true">快速测试 · 5 张 / 10 分钟</option>
+        </select>
+      </div>
+    </div>
+    <div class="note" id="modeHint">Router 主网地址已预填。若部署到测试网请改为测试网 Router。下方参数仅对「正式版」生效；快速测试模式固定 5 张 / 10 分钟。</div>
+  </div>
+
+  <div class="card">
+    <h2><span class="n">3</span>代币与铸造参数</h2>
+    <div class="row">
+      <div><label>代币名称</label><input id="tokenName" value="CryptoPunks"></div>
+      <div><label>代币符号</label><input id="tokenSymbol" value="CRYPTOPUNKS"></div>
+    </div>
+    <div class="row">
+      <div><label>正式版总量（张）</label><input id="maxItems" value="10000"></div>
+      <div><label>单次 mint 价格（BNB）</label><input id="mintPrice" value="0.001"></div>
+    </div>
+    <div class="row">
+      <div><label>每区块全局上限（张）</label><input id="perBlockGlobal" value="10"></div>
+      <div><label>铸造窗口（如 7 days）</label><input id="mintWindow" value="7 days"></div>
+    </div>
+    <div class="row">
+      <div><label>结算窗口（如 1 days）</label><input id="settleWindow" value="1 days"></div>
+      <div><label>桥接储备（每张多少代币）</label><input id="bridgePerItem" value="50000"></div>
+    </div>
+    <div class="row">
+      <div><label>正式版代币供应量</label><input id="supplyFormal" value="1000000000"></div>
+      <div><label>快速版代币供应量</label><input id="supplyQuick" value="530000"></div>
+    </div>
+    <div class="note">每钱包每区块限购 1 张为合约固定逻辑，不可配置。「结算窗口」是从铸造结束后到可退款的时长。</div>
+  </div>
+
+  <div class="card">
+    <h2><span class="n">4</span>税率与资金分配</h2>
+    <div class="row">
+      <div><label>买入税率（%）</label><input id="buyTaxPct" value="2"></div>
+      <div><label>卖出税率（%）</label><input id="sellTaxPct" value="2"></div>
+    </div>
+    <div class="row">
+      <div><label>毕业流动性占比（%）</label><input id="liquidityPct" value="80"></div>
+      <div><label>wrap 销毁分母（par/N）</label><input id="wrapBurnDiv" value="50"></div>
+    </div>
+    <div class="row">
+      <div><label>税收-分红（%）</label><input id="dividendPct" value="30"></div>
+      <div><label>税收-回购（%）</label><input id="buybackPct" value="20"></div>
+    </div>
+    <div class="note" id="allocHint">交易税分配：分红 30% + 回购 20% + 钱包 50%（自动计算）。毕业时 BNB：流动性 80% + 钱包 20%。</div>
+    <div class="note warn">税收三项之和必须 ≤ 100%。回购 20% 用于市场回购销毁，分红按持仓权重分配，其余进收款钱包。</div>
+  </div>
+
+  <div class="card">
+    <h2><span class="n">5</span>卡牌面值与权重（高级）</h2>
+    <div class="row">
+      <div><label>Apex 面值 par</label><input id="parApex" value="75000"></div>
+      <div><label>Apex 权重 weight</label><input id="weightApex" value="30"></div>
+    </div>
+    <div class="row">
+      <div><label>Rare 面值 par</label><input id="parRare" value="60000"></div>
+      <div><label>Rare 权重 weight</label><input id="weightRare" value="18"></div>
+    </div>
+    <div class="row">
+      <div><label>Uncommon 面值 par</label><input id="parUncommon" value="50000"></div>
+      <div><label>Uncommon 权重 weight</label><input id="weightUncommon" value="12"></div>
+    </div>
+    <div class="row">
+      <div><label>Common 面值 par</label><input id="parCommon" value="40000"></div>
+      <div><label>Common 权重 weight</label><input id="weightCommon" value="10"></div>
+    </div>
+    <div class="note warn">面值是拆包后发放的代币数量，权重决定分红份额。改动会影响经济模型，请谨慎。</div>
+  </div>
+
+  <div class="card">
+    <h2><span class="n">6</span>本地编译</h2>
+    <div class="actions">
+      <button class="btn btn-primary" id="btnCompile">编译合约（应用全部参数）</button>
+    </div>
+    <div class="kv" id="compileInfo">
+      <div class="k">编译器</div><div class="v" id="cVersion">—</div>
+      <div class="k">状态</div><div class="v" id="cStatus">未编译</div>
+      <div class="k">工厂字节码</div><div class="v" id="cSize">—</div>
+    </div>
+    <div class="note">浏览器加载约 9.5MB 的 Solidity 0.8.30 编译器，首次编译约 4 秒。编译产物只留在你的内存里，不会上传。所有参数都写死进字节码，部署后不可修改。</div>
+  </div>
+
+  <div class="card">
+    <h2><span class="n">7</span>部署到链上</h2>
+    <div class="actions">
+      <button class="btn btn-primary" id="btnDeploy" disabled>部署合约</button>
+      <button class="btn btn-ghost" id="btnDryRun" disabled>仅模拟检查</button>
+    </div>
+    <div class="kv hidden" id="deployResult">
+      <div class="k">部署工厂</div><div class="v" id="rFactory">—</div>
+      <div class="k">Vault（主站用）</div><div class="v" id="rVault">—</div>
+      <div class="k">Token</div><div class="v" id="rToken">—</div>
+      <div class="k">验证器</div><div class="v" id="rVerifier">—</div>
+      <div class="k">交易哈希</div><div class="v" id="rTx">—</div>
+      <div class="k">收款地址校验</div><div class="v" id="rTax">—</div>
+    </div>
+    <div class="actions hidden" id="openActions">
+      <button class="btn btn-primary" id="btnOpenSite">打开主站并加载此合约</button>
+      <button class="btn btn-ghost" id="btnCopy">复制 Vault 地址</button>
+    </div>
+    <div class="note warn">部署会用真实 BNB 支付 gas，且合约一经部署不可修改。请确认收款地址、网络、模式都正确。</div>
+  </div>
+
+  <div class="card">
+    <h2>运行日志</h2>
+    <div id="log">就绪。按步骤操作即可。</div>
+  </div>
+</div>
+
+<script src="../vendor/ethers.umd.min.js"></script>
+<script src="js/deploy-params.js"></script>
+<script>
+(function(){
+  "use strict";
+  var $=function(id){return document.getElementById(id)};
+  var MAINNET={id:56,name:"BSC 主网",rpc:"https://bsc-rpc.publicnode.com",explorer:"https://bscscan.com"};
+  var TESTNET={id:97,name:"BSC 测试网",rpc:"https://bsc-testnet-rpc.publicnode.com",explorer:"https://testnet.bscscan.com"};
+  var comp=null, worker=null, factoryAbi=null, factoryBytecode=null, deployed=null;
+
+  function log(msg,cls){
+    var box=$("log"), line=document.createElement("div");
+    if(cls)line.className=cls;
+    line.textContent=new Date().toLocaleTimeString("zh-CN",{hour12:false})+"  "+msg;
+    box.appendChild(line);box.scrollTop=box.scrollHeight;
+  }
+  function busy(btn,on,text){
+    btn.disabled=on;
+    if(text)btn.dataset.label=btn.textContent;
+    btn.textContent=on?"处理中...":(btn.dataset.label||btn.textContent);
+  }
+  function isAddr(s){return /^0x[a-fA-F0-9]{40}$/.test(String(s||"").trim())}
+
+  var provider,signer,account,chainId;
+  async function refreshWallet(){
+    if(!window.ethereum)return;
+    var p=new ethers.BrowserProvider(window.ethereum);
+    try{
+      var net=await p.getNetwork();chainId=Number(net.chainId);
+      var chain=chainId===56?MAINNET:chainId===97?TESTNET:null;
+      $("wNet").textContent=chain?chain.name+" (chainid "+chainId+")":"未知网络 (chainid "+chainId+")";
+      $("btnSwitch").disabled=(chainId===56);
+      $("btnSwitch").textContent=chainId===56?"已在 BSC 主网":"切换到 BSC 主网";
+      var accounts=await p.send("eth_accounts",[]);
+      if(accounts.length){
+        account=ethers.getAddress(accounts[0]);
+        signer=await p.getSigner();
+        $("wAddr").textContent=account;
+        var bal=await p.getBalance(account);
+        $("wBal").textContent=Number(ethers.formatEther(bal)).toFixed(4)+" BNB";
+        if(!$("taxWallet").value.trim())$("taxWallet").value=account;
+        if(chainId===97&&$("router").value.toLowerCase()==="0x10ed43c718714eb63d5aa57b78b54704e256024e"){
+          $("router").value="0x9c95389f1d1c9a5b0b4b2ccb5bde8e8a0fe3f6e0";
+        }
+      }else{
+        account=null;signer=null;
+        $("wAddr").textContent="—";$("wBal").textContent="—";
+      }
+    }catch(e){log("钱包状态读取失败: "+e.message,"e")}
+  }
+
+  $("btnConnect").onclick=async function(){
+    if(!window.ethereum){log("未检测到浏览器钱包，请先安装 MetaMask。","e");return}
+    try{
+      var p=new ethers.BrowserProvider(window.ethereum);
+      await p.send("eth_requestAccounts",[]);
+      provider=p;
+      await refreshWallet();
+      log("钱包已连接: "+account,"s");
+      if(!isAddr($("taxWallet").value.trim()))log("请填写收款钱包地址（建议用你自己的地址）。","w");
+    }catch(e){log("连接失败: "+(e.message||e),"e")}
+  };
+  $("btnSwitch").onclick=async function(){
+    try{
+      await window.ethereum.request({method:"wallet_switchEthereumChain",params:[{chainId:"0x38"}]});
+      log("已切换到 BSC 主网。","s");
+      await refreshWallet();
+    }catch(e){log("切换网络失败: "+(e.message||e),"e")}
+  };
+  if(window.ethereum){
+    window.ethereum.on&&window.ethereum.on("chainChanged",function(){refreshWallet()});
+    window.ethereum.on&&window.ethereum.on("accountsChanged",function(){refreshWallet()});
+  }
+
+  function compileInWorker(inputJson){
+    return new Promise(function(resolve,reject){
+      if(!worker){
+        log("启动本地编译线程并加载编译器（约 9.5MB）...");
+        worker=new Worker("vendor/solc-worker.js");
+        worker.onerror=function(e){reject(Error("编译线程错误: "+(e.message||e)))};
+      }
+      worker.onmessage=function(e){
+        if(e.data.ok)resolve(e.data);
+        else reject(Error(e.data.error));
+      };
+      worker.postMessage({input:inputJson});
+    });
+  }
+
+  function readCfg(){
+    var ids=["taxWallet","tokenName","tokenSymbol","supplyFormal","supplyQuick","maxItems",
+      "mintPrice","perBlockGlobal","mintWindow","settleWindow","bridgePerItem",
+      "buyTaxPct","sellTaxPct","liquidityPct","dividendPct","buybackPct",
+      "parApex","parRare","parUncommon","parCommon",
+      "weightApex","weightRare","weightUncommon","weightCommon","wrapBurnDiv"];
+    var cfg={quickMode:$("quickMode").value};
+    ids.forEach(function(id){cfg[id]=$(id).value.trim()});
+    return cfg;
+  }
+
+  function buildInput(cfg){
+    return fetch("contracts/standard-input.json").then(function(r){
+      if(!r.ok)throw Error("无法读取编译输入");
+      return r.json();
+    }).then(function(input){
+      if(!window.QBBA_PARAMS)throw Error("参数引擎未加载，请确认 js/deploy-params.js 存在");
+      var applied=window.QBBA_PARAMS.apply(input.sources["QBBA.sol"].content,cfg);
+      input.sources["QBBA.sol"].content=applied.src;
+      return {json:JSON.stringify(input),derived:applied.derived};
+    });
+  }
+
+  function refreshAllocHint(){
+    var d=Number($("dividendPct").value||0), b=Number($("buybackPct").value||0);
+    var w=100-d-b, liq=Number($("liquidityPct").value||80);
+    var el=$("allocHint");
+    if(w<0)el.innerHTML='<b style="color:#d9534f">⚠ 分红 + 回购已超过 100%，请调整。</b>';
+    else el.innerHTML="交易税分配：分红 "+d+"% + 回购 "+b+"% + 钱包 <b>"+w+"%</b>（自动计算）。毕业时 BNB：流动性 "+liq+"% + 钱包 "+(100-liq)+"%。";
+  }
+  ["dividendPct","buybackPct","liquidityPct"].forEach(function(id){$(id).addEventListener("input",refreshAllocHint)});
+  refreshAllocHint();
+
+  // 铸造模式联动：快速模式下把合约固定的字段自动切到固定值并置灰，切回正式版恢复用户原值
+  var lockedFields={
+    maxItems:"5", mintWindow:"10 minutes", settleWindow:"1 hours", bridgePerItem:"265000"
+  };
+  var formalBackup={};
+  function applyModeLock(){
+    var quick=$("quickMode").value==="true";
+    var hint=$("modeHint");
+    Object.keys(lockedFields).forEach(function(id){
+      var el=$(id);
+      if(quick){
+        if(formalBackup[id]===undefined)formalBackup[id]=el.dataset.userValue||el.value;
+        el.dataset.userValue=formalBackup[id];
+        el.value=lockedFields[id];
+        el.disabled=true;
+      }else{
+        el.disabled=false;
+        if(formalBackup[id]!==undefined){el.value=formalBackup[id];el.dataset.userValue=formalBackup[id]}
+      }
+    });
+    if(quick){
+      hint.className="note locked";
+      hint.innerHTML="<b>快速测试模式：已锁定合约固定参数</b> —— 总量 5 张、铸造窗口 10 分钟、结算窗口 1 小时、桥接储备 265000（灰框不可改）。代币名/符号、mint 价格、每区块上限、税率、分配比例、面值权重仍按你填的值生效。";
+    }else{
+      hint.className="note";
+      hint.innerHTML="Router 主网地址已预填。若部署到测试网请改为测试网 Router。下方参数对「正式版」生效；快速测试模式会锁定部分字段为固定值。";
+    }
+  }
+  $("quickMode").addEventListener("change",applyModeLock);
+  applyModeLock();
+
+  $("btnCompile").onclick=async function(){
+    var cfg=readCfg();
+    if(!isAddr(cfg.taxWallet)){log("收款钱包地址不合法，请填完整的 0x 开头 40 位地址。","e");$("taxWallet").focus();return}
+    var btn=$("btnCompile");
+    busy(btn,true);
+    $("cStatus").textContent="编译中...";
+    try{
+      log("正在应用全部参数（钱包 / 名称 / 税率 / 铸造 / 分配 / 面值）...");
+      var built=await buildInput(cfg);
+      var input=built.json;
+      log("参数校验通过：买入 "+built.derived.buyBps/100+"% / 卖出 "+built.derived.sellBps/100+"% / 钱包分成 "+built.derived.walletPct+"%");
+      log("开始编译（含 OpenZeppelin 依赖，约 4 秒）...");
+      var t=Date.now();
+      var result=await compileInWorker(input);
+      if(!comp){
+        comp=true;
+        $("cVersion").textContent=result.version;
+        log("编译器就绪: "+result.version,"s");
+      }
+      var res=JSON.parse(result.output);
+      var errs=(res.errors||[]).filter(function(e){return e.severity==="error"});
+      if(errs.length){throw Error("编译错误: "+errs[0].formattedMessage)}
+      var dep=res.contracts&&res.contracts["QBBA.sol"]&&res.contracts["QBBA.sol"].QBBADeployment;
+      if(!dep)throw Error("编译产物中没有 QBBADeployment 合约");
+      factoryAbi=dep.abi;
+      factoryBytecode="0x"+dep.evm.bytecode.object;
+      $("cSize").textContent=(factoryBytecode.length-2)/2+" 字节";
+      $("cStatus").innerHTML='<span class="pill">已就绪</span>';
+      $("btnDeploy").disabled=false;
+      $("btnDryRun").disabled=false;
+      log("编译成功，耗时 "+((Date.now()-t)/1000).toFixed(1)+" 秒；工厂字节码 "+(factoryBytecode.length-2)/2+" 字节。","s");
+      log("注意：收款地址已写死进字节码，部署后不可更改。","w");
+    }catch(e){
+      $("cStatus").textContent="编译失败";
+      log("编译失败: "+(e.message||e),"e");
+    }finally{busy(btn,false)}
+  };
+
+  function buildTx(router,quick){
+    var f=new ethers.ContractFactory(factoryAbi,factoryBytecode,signer);
+    return f.getDeployTransaction(router,quick);
+  }
+
+  $("btnDryRun").onclick=async function(){
+    if(!signer){log("请先连接钱包。","e");return}
+    var router=$("router").value.trim(),quick=$("quickMode").value==="true";
+    if(!isAddr(router)){log("Router 地址不合法。","e");return}
+    try{
+      log("模拟部署检查中（估算 gas，不发送交易）...");
+      var tx=buildTx(router,quick);
+      tx.from=account;
+      var gas=await provider.estimateGas(tx);
+      log("预估 gas: "+gas.toString()+"（约 "+(Number(gas)/1e6).toFixed(2)+"M）","s");
+      var fee=await provider.getFeeData();
+      log("当前 gasPrice: "+(fee.gasPrice?ethers.formatUnits(fee.gasPrice,"gwei"):"n/a")+" gwei");
+      log("按当前价预估花费约 "+(Number(gas)*Number(fee.gasPrice||0)/1e18).toFixed(5)+" BNB");
+    }catch(e){log("模拟失败: "+(e.message||e)+" —— 若余额不足属正常，可忽略。","w")}
+  };
+
+  $("btnDeploy").onclick=async function(){
+    if(!signer){log("请先连接钱包。","e");return}
+    var router=$("router").value.trim(),quick=$("quickMode").value==="true";
+    if(!isAddr(router)){log("Router 地址不合法。","e");return}
+    if(chainId!==56&&chainId!==97){log("当前网络不受合约支持（仅 chainid 56/97）。","e");return}
+    var btn=$("btnDeploy");busy(btn,true);
+    try{
+      log("部署到 "+(chainId===56?"BSC 主网":"BSC 测试网")+"...");
+      var f=new ethers.ContractFactory(factoryAbi,factoryBytecode,signer);
+      var contract=await f.deploy(router,quick);
+      log("交易已广播: "+contract.deploymentTransaction().hash,"s");
+      var rc=await contract.waitForDeployment();
+      var addr=await contract.getAddress();
+      if(rc&&rc.status===0)throw Error("部署交易 revert，请检查余额与参数");
+      log("部署成功: "+addr,"s");
+      var [va,ta]=await Promise.all([contract.vault(),contract.token()]);
+      var verifier,rv,rt;
+      try{
+        var vc=new ethers.Contract(va,["function randomnessVerifier() view returns(address)"],provider);
+        verifier=await vc.randomnessVerifier();
+      }catch(e){}
+      try{
+        var vv=new ethers.Contract(va,["function TAX_WALLET() view returns(address)"],provider);
+        rv=await vv.TAX_WALLET();
+      }catch(e){}
+      try{
+        var vt=new ethers.Contract(ta,["function vault() view returns(address)"],provider);
+        rt=await vt.vault();
+      }catch(e){}
+      deployed={factory:addr,vault:va,token:ta};
+      var ex=chainId===56?MAINNET.explorer:TESTNET.explorer;
+      function link(a){return '<a href="'+ex+'/address/'+a+'" target="_blank" rel="noopener">'+a+' ↗</a>'}
+      $("rFactory").innerHTML=link(addr);
+      $("rVault").innerHTML=link(va);
+      $("rToken").innerHTML=link(ta);
+      $("rVerifier").innerHTML=verifier?link(verifier):"—";
+      $("rTx").innerHTML='<a href="'+ex+'/tx/'+contract.deploymentTransaction().hash+'" target="_blank" rel="noopener">'+contract.deploymentTransaction().hash+' ↗</a>';
+      var want=$("taxWallet").value.trim().toLowerCase();
+      var ok=rv&&rv.toLowerCase()===want;
+      $("rTax").innerHTML=(rv?link(rv):"—")+" "+(ok?'<span class="pill">✓ 与填写一致</span>':'<span class="pill off">✕ 校验失败</span>');
+      $("deployResult").classList.remove("hidden");
+      $("openActions").classList.remove("hidden");
+      log("Vault 地址: "+va,"s");
+      log("Token 地址: "+ta,"s");
+      log("收款地址链上校验: "+(ok?"通过":"未通过，请检查"),ok?"s":"e");
+    }catch(e){
+      log("部署失败: "+(e.message||e),"e");
+    }finally{busy(btn,false)}
+  };
+
+  $("btnCopy").onclick=function(){
+    if(!deployed)return;
+    navigator.clipboard.writeText(deployed.vault).then(function(){log("Vault 地址已复制。","s")},function(){log("复制失败，请手动选择。","e")});
+  };
+  $("btnOpenSite").onclick=function(){
+    if(!deployed)return;
+    // 把部署参数编码进 URL，主站据此同步静态文案（税率/分配/供应量/价格等）
+    var c=readCfg();
+    var csv=[c.buyTaxPct,c.sellTaxPct,c.liquidityPct,c.dividendPct,c.buybackPct,
+      c.wrapBurnDiv,c.supplyFormal,c.maxItems,c.mintPrice,c.perBlockGlobal].join(",");
+    window.location.href="../index.html?deployment="+deployed.vault+"&cfg="+encodeURIComponent(csv);
+  };
+
+  refreshWallet();
+  log("页面就绪。请依次连接钱包 → 填收款地址 → 编译 → 部署。");
+})();
+</script>
+</body>
+</html>
